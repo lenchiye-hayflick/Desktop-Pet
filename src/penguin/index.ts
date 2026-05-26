@@ -1,0 +1,1 @@
+export { PenguinCharacter } from "./PenguinCharacter";

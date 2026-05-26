@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>桌宠对话</title>
+  </head>
+  <body>
+    <main id="ai-chat" class="ai-chat ai-chat-window" aria-label="对话">
+      <header class="ai-chat-header">
+        <span>对话</span>
+        <button id="ai-chat-close" class="ai-chat-close" type="button" aria-label="关闭">×</button>
+      </header>
+      <div id="ai-chat-messages" class="ai-chat-messages"></div>
+      <form id="ai-chat-form" class="ai-chat-form">
+        <input id="ai-chat-input" type="text" maxlength="800" placeholder="和我说点什么..." autocomplete="off" />
+        <button id="ai-chat-send" type="submit">发送</button>
+      </form>
+    </main>
+    <script type="module" src="/src/chat.ts"></script>
+  </body>
+</html>

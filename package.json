@@ -1,0 +1,31 @@
+{
+  "name": "desktop-live2d-pet",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Transparent Electron desktop pet with Live2D rendering.",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "concurrently -k \"vite --host 127.0.0.1\" \"node scripts/dev-electron.cjs\"",
+    "build": "tsc --noEmit && vite build",
+    "start": "node scripts/run-electron.cjs .",
+    "smoke": "node scripts/run-electron.cjs scripts/smoke-electron.cjs http://127.0.0.1:5173/",
+    "postinstall": "node scripts/copy-live2d-core.cjs"
+  },
+  "dependencies": {
+    "@types/howler": "^2.2.13",
+    "electron-store": "^11.0.2",
+    "howler": "^2.2.4",
+    "NeteaseCloudMusicApi": "^4.32.0",
+    "pixi-live2d-display": "^0.4.0",
+    "pixi.js": "^6.5.10",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@types/qrcode": "^1.5.6",
+    "concurrently": "^9.1.2",
+    "electron": "^35.0.0",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.0",
+    "wait-on": "^8.0.3"
+  }
+}
