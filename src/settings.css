@@ -51,7 +51,8 @@ textarea {
 
 .settings-header button,
 .settings-actions button,
-.ai-test button {
+.ai-test button,
+.agent-alias-actions button {
   height: 38px;
   border: 0;
   border-radius: 9px;
@@ -204,6 +205,132 @@ input[type="checkbox"] {
   white-space: pre-wrap;
 }
 
+.agent-alias-hint {
+  margin: -4px 0 0;
+  color: rgba(42, 49, 64, 0.62);
+  font-size: 13px;
+  font-weight: 680;
+  line-height: 1.45;
+}
+
+.agent-alias-list {
+  display: grid;
+  gap: 10px;
+}
+
+.agent-alias-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) 36px;
+  align-items: end;
+  gap: 10px;
+}
+
+.agent-alias-row label {
+  display: grid;
+  gap: 6px;
+  color: #3a4354;
+  font-size: 13px;
+  font-weight: 760;
+}
+
+.agent-alias-remove {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 9px;
+  color: #7d3446;
+  background: rgba(255, 127, 161, 0.16);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.agent-alias-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.agent-alias-actions button:last-child {
+  color: #2b3240;
+  background: #eef3f7;
+  box-shadow: none;
+}
+
+.agent-alias-empty {
+  margin: 0;
+  border-radius: 10px;
+  padding: 11px 12px;
+  color: rgba(42, 49, 64, 0.56);
+  background: #f7f9fc;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.ncm-status {
+  border-radius: 10px;
+  padding: 9px 10px;
+  color: rgba(42, 49, 64, 0.68);
+  background: rgba(255, 255, 255, 0.72);
+  font-size: 13px;
+  font-weight: 760;
+}
+
+.ncm-status.is-logged-in {
+  color: #1d766e;
+  background: rgba(87, 198, 189, 0.14);
+}
+
+.ncm-qr-section {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.ncm-qr-hint,
+.ncm-qr-status {
+  margin: 0;
+  color: rgba(42, 49, 64, 0.62);
+  font-size: 12px;
+  font-weight: 680;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.ncm-qr-canvas {
+  width: 180px;
+  height: 180px;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 10px 24px rgba(31, 40, 52, 0.1);
+}
+
+.ncm-phone-fallback {
+  color: rgba(42, 49, 64, 0.7);
+  font-size: 13px;
+  font-weight: 720;
+}
+
+.ncm-login-fields {
+  margin-top: 10px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 82px;
+}
+
+.ncm-label-button button,
+#ncm-qr-btn,
+#ncm-logout-btn {
+  height: 36px;
+  border: 0;
+  border-radius: 9px;
+  color: #ffffff;
+  background: linear-gradient(135deg, #57c6bd, #6f8cff);
+  font: inherit;
+  font-weight: 820;
+  cursor: pointer;
+}
+
 .settings-actions {
   position: sticky;
   bottom: 0;
@@ -234,11 +361,12 @@ input[type="checkbox"] {
 
   .settings-header,
   .settings-row,
-  .settings-row-secret,
-  .settings-grid,
-  .settings-columns,
-  .settings-columns-ai,
-  .ai-test {
+    .settings-row-secret,
+    .settings-grid,
+    .settings-columns,
+    .settings-columns-ai,
+    .agent-alias-row,
+    .ai-test {
     grid-template-columns: 1fr;
   }
 

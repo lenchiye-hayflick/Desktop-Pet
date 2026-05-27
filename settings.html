@@ -32,6 +32,42 @@
             </span>
             <select id="live2d-model"></select>
           </label>
+          <label class="settings-row">
+            <span>
+              <strong>桌宠大小</strong>
+              <small id="pet-scale-label">100%</small>
+            </span>
+            <input id="pet-scale" type="range" min="0.5" max="1.5" step="0.05" value="1" />
+          </label>
+        </section>
+
+        <section class="settings-section">
+          <h2>网易云音乐</h2>
+          <div id="ncm-status" class="ncm-status">未登录</div>
+          <div id="ncm-qr-section" class="ncm-qr-section">
+            <p class="ncm-qr-hint">使用网易云音乐 App 扫码登录后，桌宠会用你的登录态请求播放地址。</p>
+            <canvas id="ncm-qr-canvas" class="ncm-qr-canvas" width="180" height="180"></canvas>
+            <p id="ncm-qr-status" class="ncm-qr-status">点击「生成二维码」开始</p>
+            <button id="ncm-qr-btn" type="button">生成二维码</button>
+          </div>
+          <details id="ncm-phone-fallback" class="ncm-phone-fallback">
+            <summary>手机号登录</summary>
+            <div class="settings-columns ncm-login-fields">
+              <label>
+                <span>手机号</span>
+                <input id="ncm-phone" type="tel" placeholder="13800138000" autocomplete="off" />
+              </label>
+              <label>
+                <span>密码</span>
+                <input id="ncm-password" type="password" placeholder="登录密码" autocomplete="off" />
+              </label>
+              <label class="ncm-label-button">
+                <span>&nbsp;</span>
+                <button id="ncm-login-btn" type="button">登录</button>
+              </label>
+            </div>
+          </details>
+          <button id="ncm-logout-btn" type="button" hidden>退出登录</button>
         </section>
 
         <section class="settings-section">
@@ -75,6 +111,16 @@
             </span>
             <input id="focus-threshold-ratio" type="number" min="0.1" max="1" step="0.05" />
           </label>
+        </section>
+
+        <section class="settings-section settings-section-wide">
+          <h2>Agent 应用启动</h2>
+          <p class="agent-alias-hint">设置你说「打开 xxx」时，Agent 实际调用的系统应用名称。</p>
+          <div id="agent-app-aliases" class="agent-alias-list"></div>
+          <div class="agent-alias-actions">
+            <button id="add-agent-app-alias" type="button">添加别名</button>
+            <button id="reset-agent-app-aliases" type="button">恢复默认</button>
+          </div>
         </section>
 
         <section class="settings-section settings-section-wide">

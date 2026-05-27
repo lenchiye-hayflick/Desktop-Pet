@@ -89,6 +89,81 @@ contextBridge.exposeInMainWorld("desktopPet", {
     },
   },
 
+  agent: {
+    chat(messages) {
+      return ipcRenderer.invoke("agent:chat", messages);
+    },
+
+    applyFileEdit(proposalId) {
+      return ipcRenderer.invoke("agent:apply-file-edit", proposalId);
+    },
+  },
+
+  pet: {
+    onSay(callback) {
+      const listener = (_event, payload) => {
+        const text =
+          typeof payload === "string"
+            ? payload
+            : typeof payload?.text === "string"
+              ? payload.text
+              : "";
+
+        if (text) {
+          callback(text);
+        }
+      };
+
+      ipcRenderer.on("pet:say", listener);
+
+      return () => {
+        ipcRenderer.removeListener("pet:say", listener);
+      };
+    },
+  },
+
+  netease: {
+    search(keywords, type = 1, limit = 20, offset = 0) {
+      return ipcRenderer.invoke("netease:search", keywords, type, limit, offset);
+    },
+
+    songUrl(songId, br = 320000) {
+      return ipcRenderer.invoke("netease:song-url", songId, br);
+    },
+
+    lyric(songId) {
+      return ipcRenderer.invoke("netease:lyric", songId);
+    },
+
+    playlist(playlistId) {
+      return ipcRenderer.invoke("netease:playlist", playlistId);
+    },
+
+    songDetail(songId) {
+      return ipcRenderer.invoke("netease:song-detail", songId);
+    },
+
+    loginQrKey() {
+      return ipcRenderer.invoke("netease:login-qr-key");
+    },
+
+    loginQrCheck(unikey) {
+      return ipcRenderer.invoke("netease:login-qr-check", unikey);
+    },
+
+    loginCellphone(phone, password) {
+      return ipcRenderer.invoke("netease:login-cellphone", phone, password);
+    },
+
+    loginStatus() {
+      return ipcRenderer.invoke("netease:login-status");
+    },
+
+    logout() {
+      return ipcRenderer.invoke("netease:logout");
+    },
+  },
+
   pomodoro: {
     start(options) {
       return ipcRenderer.invoke("pomodoro:start", options);

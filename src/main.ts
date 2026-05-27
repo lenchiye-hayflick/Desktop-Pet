@@ -21,6 +21,9 @@ declare global {
       setIgnoreMouse(ignore: boolean): void;
       moveBy(dx: number, dy: number): void;
       quit(): void;
+      pet?: {
+        onSay(callback: (text: string) => void): () => void;
+      };
       app?: {
         openSettings(): Promise<boolean>;
       };
@@ -59,6 +62,25 @@ declare global {
         onStatus(callback: (status: AppMonitorStatus) => void): () => void;
         onStats(callback: (stats: AppMonitorStats) => void): () => void;
       };
+      netease?: {
+        search(
+          keywords: string,
+          type?: number,
+          limit?: number,
+          offset?: number,
+        ): Promise<{
+          ok: boolean;
+          data?: NeteaseTrack[];
+          error?: string;
+        }>;
+        songUrl(
+          songId: string,
+          br?: number,
+        ): Promise<{ ok: boolean; url?: string; sourceUrl?: string; format?: string; error?: string }>;
+        lyric(songId: string): Promise<{ ok: boolean; lrc?: string; tlyric?: string; error?: string }>;
+        playlist(songId: string): Promise<{ ok: boolean; tracks?: NeteaseTrack[]; error?: string }>;
+        songDetail(songId: string): Promise<{ ok: boolean; song?: NeteaseTrack; error?: string }>;
+      };
     };
     __petDebug: {
       modelPath: string;
@@ -90,6 +112,8 @@ const fallbackPetNode = document.querySelector<HTMLDivElement>("#fallback-pet");
 const quickActionsNode = document.querySelector<HTMLElement>("#pet-quick-actions");
 const openSettingsButtonNode = document.querySelector<HTMLButtonElement>("#open-settings");
 const openAiChatButtonNode = document.querySelector<HTMLButtonElement>("#open-ai-chat");
+const toggleMusicButtonNode = document.querySelector<HTMLButtonElement>("#toggle-music");
+const togglePomodoroButtonNode = document.querySelector<HTMLButtonElement>("#toggle-pomodoro");
 const pomodoroPanelNode = document.querySelector<HTMLElement>("#pomodoro-panel");
 const musicPlayerNode = document.querySelector<HTMLElement>("#music-player");
 const appMonitorStatusNode = document.querySelector<HTMLElement>("#app-monitor-status");
@@ -102,6 +126,8 @@ if (
   !quickActionsNode ||
   !openSettingsButtonNode ||
   !openAiChatButtonNode ||
+  !toggleMusicButtonNode ||
+  !togglePomodoroButtonNode ||
   !pomodoroPanelNode ||
   !musicPlayerNode ||
   !appMonitorStatusNode ||
@@ -116,6 +142,8 @@ const fallbackPet = fallbackPetNode;
 const quickActionsElement = quickActionsNode;
 const openSettingsButton = openSettingsButtonNode;
 const openAiChatButton = openAiChatButtonNode;
+const toggleMusicButton = toggleMusicButtonNode;
+const togglePomodoroButton = togglePomodoroButtonNode;
 const pomodoroPanelElement = pomodoroPanelNode;
 const musicPlayerElement = musicPlayerNode;
 const appMonitorStatus = appMonitorStatusNode;
@@ -171,6 +199,15 @@ type AiChatResponse = {
   model?: string;
 };
 
+type NeteaseTrack = {
+  id: string;
+  name: string;
+  artists: string;
+  album: string;
+  picUrl: string;
+  duration?: number;
+};
+
 type AppMonitorStatsApp = {
   id: string;
   label: string;
@@ -191,6 +228,10 @@ type AppMonitorStats = {
 type DesktopPetSettings = {
   general: {
     launchAtLogin: boolean;
+    petScale?: number;
+  };
+  agent?: {
+    appAliases: Array<{ alias: string; appName: string }>;
   };
   live2d: {
     selectedModelId: string;
@@ -214,6 +255,10 @@ type DesktopPetSettings = {
     model: string;
     temperature: number;
     systemPrompt: string;
+  };
+  netease?: {
+    cookie: string;
+    profile: { nickname: string; avatarUrl: string } | null;
   };
 };
 
@@ -294,9 +339,18 @@ setMousePassthrough(true, true);
 
 function getCanvasPoint(event: PointerEvent | MouseEvent) {
   const rect = canvas.getBoundingClientRect();
+  const { width, height } = getStageSize();
+
   return {
-    x: ((event.clientX - rect.left) / rect.width) * WINDOW_WIDTH,
-    y: ((event.clientY - rect.top) / rect.height) * WINDOW_HEIGHT,
+    x: ((event.clientX - rect.left) / Math.max(rect.width, 1)) * width,
+    y: ((event.clientY - rect.top) / Math.max(rect.height, 1)) * height,
+  };
+}
+
+function getStageSize() {
+  return {
+    width: pixiApp.screen.width || WINDOW_WIDTH,
+    height: pixiApp.screen.height || WINDOW_HEIGHT,
   };
 }
 
@@ -542,6 +596,31 @@ async function handleSettingsUpdate(settings: DesktopPetSettings) {
   if (selectedModelId !== state.currentModelId) {
     await loadLive2DModel(resolveModelPath(selectedModelId), selectedModelId);
   }
+
+  applyScale(settings.general.petScale ?? 1);
+}
+
+let currentScale = 1;
+
+function applyScale(scale: number) {
+  const safeScale = Math.min(1.5, Math.max(0.5, Number(scale) || 1));
+
+  if (Math.abs(currentScale - safeScale) < 0.001) return;
+
+  currentScale = safeScale;
+  const width = Math.round(WINDOW_WIDTH * safeScale);
+  const height = Math.round(WINDOW_HEIGHT * safeScale);
+
+  canvas.style.width = `${width}px`;
+  canvas.style.height = `${height}px`;
+  appRoot.style.width = `${width}px`;
+  appRoot.style.height = `${height}px`;
+  pixiApp.renderer.resize(width, height);
+
+  if (state.model) {
+    fitModelToWindow(state.model);
+    alphaHitTester.refresh(true);
+  }
 }
 
 const pomodoroPanel = createPomodoroPanel({
@@ -562,6 +641,30 @@ openAiChatButton.addEventListener("click", (event) => {
   speechBubble.say("对话窗口打开啦。", { duration: 2400 });
 });
 
+toggleMusicButton.addEventListener("click", (event) => {
+  event.stopPropagation();
+  const willShow = Boolean(musicPlayerElement.hidden);
+
+  musicPlayerElement.hidden = !willShow;
+  toggleMusicButton.classList.toggle("is-active", willShow);
+
+  if (willShow) {
+    speechBubble.say("音乐面板打开啦。", { duration: 2200 });
+  }
+});
+
+togglePomodoroButton.addEventListener("click", (event) => {
+  event.stopPropagation();
+  const willShow = Boolean(pomodoroPanelElement.hidden);
+
+  pomodoroPanelElement.hidden = !willShow;
+  togglePomodoroButton.classList.toggle("is-active", willShow);
+
+  if (willShow) {
+    speechBubble.say("番茄钟面板打开啦。", { duration: 2200 });
+  }
+});
+
 createMusicPlayer({
   onSay: (text) => {
     speechBubble.say(text, { duration: 3600 });
@@ -571,6 +674,10 @@ createMusicPlayer({
   },
 });
 
+desktopPet.pet?.onSay((text) => {
+  speechBubble.say(text, { duration: 4200 });
+  void playFirstAvailableMotion(["TapBody", "TouchBody", "Idle"]);
+});
 desktopPet.settings?.onUpdate((settings) => {
   void handleSettingsUpdate(settings);
 });
@@ -607,12 +714,37 @@ async function playFirstAvailableMotion(candidates: string[]) {
 
 function fitModelToWindow(model: Live2DModel) {
   const bounds = model.getLocalBounds();
-  const targetHeight = WINDOW_HEIGHT * 0.9;
-  const scale = targetHeight / Math.max(bounds.height, 1);
+  const { width, height } = getStageSize();
+  const horizontalPadding = Math.max(24, width * 0.08);
+  const topPadding = Math.max(16, height * 0.04);
+  const bottomPadding = Math.max(12, height * 0.035);
+  const targetWidth = width - horizontalPadding * 2;
+  const targetHeight = height - topPadding - bottomPadding;
+  const scale = Math.min(
+    targetWidth / Math.max(bounds.width, 1),
+    targetHeight / Math.max(bounds.height, 1),
+  );
+  const centerX = bounds.x + bounds.width / 2;
+  const bottomY = bounds.y + bounds.height;
 
   model.scale.set(scale);
-  model.x = WINDOW_WIDTH / 2;
-  model.y = WINDOW_HEIGHT - 12;
+  model.x = width / 2 + (model.pivot.x - centerX) * scale;
+  model.y = height - bottomPadding + (model.pivot.y - bottomY) * scale;
+
+  const fittedBounds = model.getBounds();
+  const left = fittedBounds.x;
+  const right = fittedBounds.x + fittedBounds.width;
+  const top = fittedBounds.y;
+  const bottom = fittedBounds.y + fittedBounds.height;
+  const minX = horizontalPadding;
+  const maxX = width - horizontalPadding;
+  const minY = topPadding;
+  const maxY = height - bottomPadding;
+  const dx = left < minX ? minX - left : right > maxX ? maxX - right : 0;
+  const dy = top < minY ? minY - top : bottom > maxY ? maxY - bottom : 0;
+
+  model.x += dx;
+  model.y += dy;
 }
 
 async function loadLive2DModel(modelPath = DEFAULT_MODEL_PATH, modelId = DEFAULT_MODEL_ID) {
@@ -638,9 +770,9 @@ async function loadLive2DModel(modelPath = DEFAULT_MODEL_PATH, modelId = DEFAULT
     fallbackPet.hidden = true;
     syncDebugState();
 
+    pixiApp.stage.addChild(model);
     model.anchor.set(0.5, 1);
     fitModelToWindow(model);
-    pixiApp.stage.addChild(model);
     alphaHitTester.refresh(true);
 
     speechBubble.say("我来啦。");
@@ -669,6 +801,7 @@ async function initializeLive2D() {
     const settings = await desktopPet.settings?.get();
     const selectedModelId = settings?.live2d.selectedModelId ?? DEFAULT_MODEL_ID;
 
+    applyScale(settings?.general.petScale ?? 1);
     await loadLive2DModel(resolveModelPath(selectedModelId), selectedModelId);
   } catch {
     await loadLive2DModel(DEFAULT_MODEL_PATH, DEFAULT_MODEL_ID);
@@ -690,7 +823,8 @@ async function reactToClick(event: PointerEvent) {
   }
 
   const point = getCanvasPoint(event);
-  const isHead = point.y < WINDOW_HEIGHT * 0.42;
+  const { height } = getStageSize();
+  const isHead = point.y < height * 0.42;
 
   if (state.model) {
     const played = await playFirstAvailableMotion(

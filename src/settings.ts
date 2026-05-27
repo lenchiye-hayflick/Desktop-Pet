@@ -1,10 +1,20 @@
+import QRCode from "qrcode";
 import "./settings.css";
+
+type AgentAppAlias = {
+  alias: string;
+  appName: string;
+};
 
 type DesktopPetSettings = {
   general: {
     launchAtLogin: boolean;
     launchAtLoginSupported?: boolean;
     launchAtLoginEffective?: boolean;
+    petScale?: number;
+  };
+  agent?: {
+    appAliases: AgentAppAlias[];
   };
   live2d: {
     selectedModelId: string;
@@ -29,6 +39,10 @@ type DesktopPetSettings = {
     temperature: number;
     systemPrompt: string;
   };
+  netease?: {
+    cookie: string;
+    profile: { nickname: string; avatarUrl: string } | null;
+  };
 };
 
 type Live2DModelOption = {
@@ -44,6 +58,30 @@ type AiChatResponse = {
   model?: string;
 };
 
+const DEFAULT_AGENT_APP_ALIASES: AgentAppAlias[] = [
+  { alias: "vscode", appName: "Visual Studio Code" },
+  { alias: "vs code", appName: "Visual Studio Code" },
+  { alias: "代码", appName: "Visual Studio Code" },
+  { alias: "编辑器", appName: "Visual Studio Code" },
+  { alias: "网易云", appName: "网易云音乐" },
+  { alias: "网易云音乐", appName: "网易云音乐" },
+  { alias: "qq音乐", appName: "QQ音乐" },
+  { alias: "浏览器", appName: "Safari" },
+  { alias: "safari", appName: "Safari" },
+  { alias: "chrome", appName: "Google Chrome" },
+  { alias: "谷歌浏览器", appName: "Google Chrome" },
+  { alias: "微信", appName: "WeChat" },
+  { alias: "wechat", appName: "WeChat" },
+  { alias: "qq", appName: "QQ" },
+  { alias: "终端", appName: "Terminal" },
+  { alias: "terminal", appName: "Terminal" },
+  { alias: "访达", appName: "Finder" },
+  { alias: "finder", appName: "Finder" },
+  { alias: "备忘录", appName: "Notes" },
+  { alias: "日历", appName: "Calendar" },
+  { alias: "提醒事项", appName: "Reminders" },
+];
+
 type SettingsDesktopPetApi = {
   settings?: {
     get(): Promise<DesktopPetSettings>;
@@ -58,6 +96,21 @@ type SettingsDesktopPetApi = {
     chat(messages: Array<{ role: "user"; content: string }>): Promise<AiChatResponse>;
     openChat(): Promise<boolean>;
   };
+  netease?: {
+    loginQrKey(): Promise<{ ok: boolean; unikey?: string; error?: string }>;
+    loginQrCheck(unikey: string): Promise<{
+      ok: boolean;
+      status?: "expired" | "waiting" | "scanned" | "confirmed";
+      cookie?: string;
+      message?: string;
+      error?: string;
+    }>;
+    loginCellphone(
+      phone: string,
+      password: string,
+    ): Promise<{ ok: boolean; error?: string; profile?: { nickname: string; avatarUrl: string } | null }>;
+    logout(): Promise<{ ok: boolean; error?: string }>;
+  };
 };
 
 const api = (window as Window & { desktopPet?: SettingsDesktopPetApi }).desktopPet;
@@ -67,6 +120,8 @@ const status = getNode<HTMLElement>("#settings-status");
 const launchAtLogin = getNode<HTMLInputElement>("#launch-at-login");
 const launchAtLoginStatus = getNode<HTMLElement>("#launch-at-login-status");
 const live2dModel = getNode<HTMLSelectElement>("#live2d-model");
+const petScale = getNode<HTMLInputElement>("#pet-scale");
+const petScaleLabel = getNode<HTMLElement>("#pet-scale-label");
 const focusMinutes = getNode<HTMLInputElement>("#focus-minutes");
 const breakMinutes = getNode<HTMLInputElement>("#break-minutes");
 const longBreakMinutes = getNode<HTMLInputElement>("#long-break-minutes");
@@ -85,8 +140,22 @@ const aiTestResult = getNode<HTMLElement>("#ai-test-result");
 const testAi = getNode<HTMLButtonElement>("#test-ai");
 const refreshModels = getNode<HTMLButtonElement>("#refresh-models");
 const openAiChat = getNode<HTMLButtonElement>("#open-ai-chat");
+const agentAppAliases = getNode<HTMLElement>("#agent-app-aliases");
+const addAgentAppAlias = getNode<HTMLButtonElement>("#add-agent-app-alias");
+const resetAgentAppAliases = getNode<HTMLButtonElement>("#reset-agent-app-aliases");
+const ncmStatus = getNode<HTMLElement>("#ncm-status");
+const ncmQrSection = getNode<HTMLElement>("#ncm-qr-section");
+const ncmQrCanvas = getNode<HTMLCanvasElement>("#ncm-qr-canvas");
+const ncmQrStatus = getNode<HTMLElement>("#ncm-qr-status");
+const ncmQrButton = getNode<HTMLButtonElement>("#ncm-qr-btn");
+const ncmPhoneFallback = getNode<HTMLElement>("#ncm-phone-fallback");
+const ncmPhone = getNode<HTMLInputElement>("#ncm-phone");
+const ncmPassword = getNode<HTMLInputElement>("#ncm-password");
+const ncmLoginButton = getNode<HTMLButtonElement>("#ncm-login-btn");
+const ncmLogoutButton = getNode<HTMLButtonElement>("#ncm-logout-btn");
 
 let modelOptions: Live2DModelOption[] = [];
+let qrPollTimer = 0;
 
 void initialize();
 
@@ -105,6 +174,31 @@ testAi.addEventListener("click", () => {
 
 openAiChat.addEventListener("click", () => {
   void api?.ai?.openChat();
+});
+
+petScale.addEventListener("input", () => {
+  petScaleLabel.textContent = `${Math.round(toNumber(petScale.value, 1) * 100)}%`;
+});
+
+addAgentAppAlias.addEventListener("click", () => {
+  appendAgentAliasRow({ alias: "", appName: "" });
+});
+
+resetAgentAppAliases.addEventListener("click", () => {
+  renderAgentAppAliases(DEFAULT_AGENT_APP_ALIASES);
+  setStatus("应用别名已恢复默认，保存后生效。");
+});
+
+ncmQrButton.addEventListener("click", () => {
+  void startNeteaseQrLogin();
+});
+
+ncmLoginButton.addEventListener("click", () => {
+  void loginNeteaseWithPhone();
+});
+
+ncmLogoutButton.addEventListener("click", () => {
+  void logoutNetease();
 });
 
 api?.settings?.onUpdate((settings) => {
@@ -151,6 +245,9 @@ function applySettings(settings: DesktopPetSettings) {
         ? "已注册为系统登录项。"
         : "登录系统后自动启动桌宠。";
   live2dModel.value = settings.live2d.selectedModelId;
+  const scale = settings.general.petScale ?? 1;
+  petScale.value = String(scale);
+  petScaleLabel.textContent = `${Math.round(scale * 100)}%`;
   focusMinutes.value = String(settings.pomodoro.focusMinutes);
   breakMinutes.value = String(settings.pomodoro.breakMinutes);
   longBreakMinutes.value = String(settings.pomodoro.longBreakMinutes);
@@ -163,6 +260,8 @@ function applySettings(settings: DesktopPetSettings) {
   aiTemperature.value = String(settings.ai.temperature);
   aiSystemPrompt.value = settings.ai.systemPrompt;
   aiKeyStatus.textContent = settings.ai.hasApiKey ? "已保存密钥，留空不修改。" : "未保存密钥。";
+  renderAgentAppAliases(settings.agent?.appAliases ?? DEFAULT_AGENT_APP_ALIASES);
+  applyNeteaseSettings(settings);
 }
 
 async function saveSettings() {
@@ -171,6 +270,7 @@ async function saveSettings() {
   const patch: Partial<DesktopPetSettings> = {
     general: {
       launchAtLogin: launchAtLogin.checked,
+      petScale: toNumber(petScale.value, 1),
     },
     live2d: {
       selectedModelId: live2dModel.value,
@@ -186,6 +286,9 @@ async function saveSettings() {
       enabled: appMonitorEnabled.checked,
       focusThresholdRatio: toNumber(focusThresholdRatio.value, 0.4),
     },
+    agent: {
+      appAliases: collectAgentAppAliases(),
+    },
     ai: {
       enabled: aiEnabled.checked,
       baseUrl: aiBaseUrl.value,
@@ -200,6 +303,99 @@ async function saveSettings() {
   aiApiKey.value = "";
   applySettings(settings);
   setStatus("设置已保存。");
+}
+
+function renderAgentAppAliases(aliases: AgentAppAlias[]) {
+  agentAppAliases.replaceChildren();
+
+  const normalizedAliases = sanitizeAgentAliases(aliases);
+
+  if (normalizedAliases.length === 0) {
+    const empty = document.createElement("p");
+
+    empty.className = "agent-alias-empty";
+    empty.textContent = "还没有应用别名。";
+    agentAppAliases.append(empty);
+    return;
+  }
+
+  normalizedAliases.forEach((alias) => {
+    appendAgentAliasRow(alias);
+  });
+}
+
+function appendAgentAliasRow(alias: AgentAppAlias) {
+  agentAppAliases.querySelector(".agent-alias-empty")?.remove();
+
+  const row = document.createElement("div");
+  const aliasLabel = document.createElement("label");
+  const appLabel = document.createElement("label");
+  const aliasText = document.createElement("span");
+  const appText = document.createElement("span");
+  const aliasInput = document.createElement("input");
+  const appInput = document.createElement("input");
+  const removeButton = document.createElement("button");
+
+  row.className = "agent-alias-row";
+  aliasText.textContent = "用户说";
+  appText.textContent = "实际打开";
+  aliasInput.type = "text";
+  aliasInput.placeholder = "vscode";
+  aliasInput.value = alias.alias;
+  aliasInput.dataset.agentAliasField = "alias";
+  appInput.type = "text";
+  appInput.placeholder = "Visual Studio Code";
+  appInput.value = alias.appName;
+  appInput.dataset.agentAliasField = "appName";
+  removeButton.type = "button";
+  removeButton.className = "agent-alias-remove";
+  removeButton.setAttribute("aria-label", "删除应用别名");
+  removeButton.title = "删除";
+  removeButton.textContent = "×";
+
+  removeButton.addEventListener("click", () => {
+    row.remove();
+
+    if (!agentAppAliases.querySelector(".agent-alias-row")) {
+      renderAgentAppAliases([]);
+    }
+  });
+
+  aliasLabel.append(aliasText, aliasInput);
+  appLabel.append(appText, appInput);
+  row.append(aliasLabel, appLabel, removeButton);
+  agentAppAliases.append(row);
+}
+
+function collectAgentAppAliases() {
+  const aliases: AgentAppAlias[] = [];
+
+  agentAppAliases.querySelectorAll<HTMLElement>(".agent-alias-row").forEach((row) => {
+    const alias = row.querySelector<HTMLInputElement>('[data-agent-alias-field="alias"]')?.value ?? "";
+    const appName = row.querySelector<HTMLInputElement>('[data-agent-alias-field="appName"]')?.value ?? "";
+
+    aliases.push({ alias, appName });
+  });
+
+  return sanitizeAgentAliases(aliases);
+}
+
+function sanitizeAgentAliases(aliases: AgentAppAlias[]) {
+  const result: AgentAppAlias[] = [];
+  const seen = new Set<string>();
+
+  aliases.forEach((entry) => {
+    const alias = entry.alias.trim().slice(0, 80);
+    const appName = entry.appName.trim().slice(0, 120);
+    const key = alias.toLowerCase();
+
+    if (!alias || !appName || seen.has(key)) return;
+
+    seen.add(key);
+    result.push({ alias, appName });
+  });
+
+  return result;
 }
 
 async function testAiConnection() {
@@ -219,6 +415,131 @@ async function testAiConnection() {
   } finally {
     testAi.disabled = false;
   }
+}
+
+async function startNeteaseQrLogin() {
+  if (!api?.netease) {
+    setStatus("网易云音乐服务没有接上。");
+    return;
+  }
+
+  stopQrPolling();
+  ncmQrButton.disabled = true;
+  ncmQrStatus.textContent = "正在生成二维码...";
+
+  const keyResult = await api.netease.loginQrKey();
+
+  if (!keyResult.ok || !keyResult.unikey) {
+    ncmQrStatus.textContent = keyResult.error ?? "二维码生成失败。";
+    ncmQrButton.disabled = false;
+    return;
+  }
+
+  const qrUrl = `https://music.163.com/login?codekey=${keyResult.unikey}`;
+
+  try {
+    await QRCode.toCanvas(ncmQrCanvas, qrUrl, { width: 180, margin: 1 });
+  } catch {
+    ncmQrStatus.textContent = "二维码渲染失败。";
+    ncmQrButton.disabled = false;
+    return;
+  }
+
+  ncmQrButton.disabled = false;
+  ncmQrButton.textContent = "重新生成";
+  ncmQrStatus.textContent = "请用网易云音乐 App 扫码。";
+
+  qrPollTimer = window.setInterval(async () => {
+    const check = await api.netease!.loginQrCheck(keyResult.unikey!);
+
+    if (!check.ok) {
+      ncmQrStatus.textContent = check.error ?? "登录检查失败。";
+      stopQrPolling();
+      return;
+    }
+
+    ncmQrStatus.textContent = check.message ?? "";
+
+    if (check.status === "expired") {
+      stopQrPolling();
+      ncmQrButton.textContent = "生成二维码";
+      return;
+    }
+
+    if (check.status === "confirmed") {
+      stopQrPolling();
+      setStatus("网易云登录成功。");
+      const settings = await api.settings?.get();
+      if (settings) applySettings(settings);
+    }
+  }, 2000);
+}
+
+async function loginNeteaseWithPhone() {
+  const phone = ncmPhone.value.trim();
+  const password = ncmPassword.value;
+
+  if (!api?.netease || !phone || !password) {
+    setStatus("请输入手机号和密码。");
+    return;
+  }
+
+  ncmLoginButton.disabled = true;
+  ncmStatus.textContent = "登录中...";
+
+  const result = await api.netease.loginCellphone(phone, password);
+
+  if (!result.ok) {
+    ncmStatus.textContent = `登录失败：${result.error ?? "未知错误"}`;
+    ncmLoginButton.disabled = false;
+    return;
+  }
+
+  setStatus("网易云登录成功。");
+  const settings = await api.settings?.get();
+  if (settings) applySettings(settings);
+}
+
+async function logoutNetease() {
+  if (!api?.netease) return;
+
+  ncmLogoutButton.disabled = true;
+  await api.netease.logout();
+  const settings = await api.settings?.get();
+  if (settings) applySettings(settings);
+  ncmLogoutButton.disabled = false;
+  setStatus("已退出网易云登录。");
+}
+
+function applyNeteaseSettings(settings: DesktopPetSettings) {
+  const profile = settings.netease?.profile;
+
+  if (profile?.nickname) {
+    ncmStatus.textContent = `已登录：${profile.nickname}`;
+    ncmStatus.classList.add("is-logged-in");
+    ncmQrSection.hidden = true;
+    ncmPhoneFallback.hidden = true;
+    ncmLogoutButton.hidden = false;
+    ncmPhone.value = "";
+    ncmPassword.value = "";
+    stopQrPolling();
+    return;
+  }
+
+  ncmStatus.textContent = "未登录。未登录也可试听部分歌曲，扫码后可使用账号权限。";
+  ncmStatus.classList.remove("is-logged-in");
+  ncmQrSection.hidden = false;
+  ncmPhoneFallback.hidden = false;
+  ncmLogoutButton.hidden = true;
+  ncmQrButton.textContent = "生成二维码";
+  ncmQrStatus.textContent = "点击「生成二维码」开始";
+}
+
+function stopQrPolling() {
+  if (!qrPollTimer) return;
+
+  window.clearInterval(qrPollTimer);
+  qrPollTimer = 0;
 }
 
 function setStatus(message: string) {

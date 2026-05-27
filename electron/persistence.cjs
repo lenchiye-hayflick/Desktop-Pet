@@ -1,6 +1,12 @@
+const { DEFAULT_APP_ALIASES } = require("./agent-tools.cjs");
+
 const DEFAULT_SETTINGS = {
   general: {
     launchAtLogin: false,
+    petScale: 1,
+  },
+  agent: {
+    appAliases: DEFAULT_APP_ALIASES,
   },
   live2d: {
     selectedModelId: "hiyori",
@@ -15,6 +21,10 @@ const DEFAULT_SETTINGS = {
   appMonitor: {
     enabled: true,
     focusThresholdRatio: 0.4,
+  },
+  netease: {
+    cookie: "",
+    profile: null,
   },
   ai: {
     enabled: false,
@@ -130,6 +140,10 @@ function normalizeSettings(settings) {
   return {
     general: {
       launchAtLogin: Boolean(merged.general.launchAtLogin),
+      petScale: clampNumber(merged.general.petScale, 0.5, 1.5, 1),
+    },
+    agent: {
+      appAliases: sanitizeAppAliases(merged.agent.appAliases),
     },
     live2d: {
       selectedModelId: sanitizeId(merged.live2d.selectedModelId, "hiyori"),
@@ -154,6 +168,10 @@ function normalizeSettings(settings) {
         1,
         0.4,
       ),
+    },
+    netease: {
+      cookie: sanitizeString(merged.netease.cookie, "", 10000),
+      profile: sanitizeNeteaseProfile(merged.netease.profile),
     },
     ai: {
       enabled: Boolean(merged.ai.enabled),
@@ -224,6 +242,40 @@ function sanitizeId(value, fallback) {
   if (!/^[a-z0-9_-]+$/.test(normalized)) return fallback;
 
   return normalized;
+}
+
+function sanitizeAppAliases(aliases) {
+  if (!Array.isArray(aliases)) return DEFAULT_APP_ALIASES;
+
+  const normalized = [];
+  const seen = new Set();
+
+  for (const entry of aliases) {
+    const alias = sanitizeString(entry?.alias, "", 80);
+    const appName = sanitizeString(entry?.appName, "", 120);
+    const key = alias.toLowerCase();
+
+    if (!alias || !appName || seen.has(key)) continue;
+
+    seen.add(key);
+    normalized.push({ alias, appName });
+  }
+
+  return normalized.slice(0, 80);
+}
+
+function sanitizeNeteaseProfile(profile) {
+  if (!isPlainObject(profile)) return null;
+
+  const nickname = sanitizeString(profile.nickname, "", 120);
+  const avatarUrl = sanitizeString(profile.avatarUrl, "", 500);
+
+  if (!nickname && !avatarUrl) return null;
+
+  return {
+    nickname,
+    avatarUrl,
+  };
 }
 
 function getTodayKey(date = new Date()) {

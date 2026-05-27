@@ -1,6 +1,6 @@
 const DEFAULT_TIMEOUT_MS = 45000;
 const MAX_MESSAGES = 20;
-const MAX_CONTENT_LENGTH = 6000;
+const MAX_CONTENT_LENGTH = 24000;
 
 async function requestAiChat(settings, messages, options = {}) {
   const ai = settings?.ai ?? {};
@@ -28,7 +28,20 @@ async function requestAiChat(settings, messages, options = {}) {
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
-  const requestMessages = buildMessages(ai.systemPrompt, messages);
+  const systemPrompt = Object.prototype.hasOwnProperty.call(options, "systemPrompt")
+    ? options.systemPrompt
+    : ai.systemPrompt;
+  const temperature = Number.isFinite(options.temperature) ? options.temperature : ai.temperature;
+  const requestMessages = buildMessages(systemPrompt, messages);
+  const body = {
+    model: ai.model,
+    messages: requestMessages,
+    temperature,
+  };
+
+  if (options.responseFormat) {
+    body.response_format = options.responseFormat;
+  }
 
   try {
     const response = await fetch(getChatCompletionsUrl(ai.baseUrl), {
@@ -37,11 +50,7 @@ async function requestAiChat(settings, messages, options = {}) {
         "Content-Type": "application/json",
         Authorization: `Bearer ${ai.apiKey}`,
       },
-      body: JSON.stringify({
-        model: ai.model,
-        messages: requestMessages,
-        temperature: ai.temperature,
-      }),
+      body: JSON.stringify(body),
       signal: controller.signal,
     });
 
@@ -85,7 +94,7 @@ function buildMessages(systemPrompt, messages) {
         .slice(-MAX_MESSAGES)
         .map((message) => {
           const role = sanitizeRole(message?.role);
-          const content = sanitizeContent(message?.content);
+          const content = sanitizeMessageContent(message?.content);
 
           return role && content ? { role, content } : null;
         })
@@ -105,6 +114,55 @@ function sanitizeContent(content) {
   if (typeof content !== "string") return "";
 
   return content.trim().slice(0, MAX_CONTENT_LENGTH);
+}
+
+function sanitizeMessageContent(content) {
+  if (typeof content === "string") return sanitizeContent(content);
+
+  if (!Array.isArray(content)) return "";
+
+  const parts = [];
+  let textLength = 0;
+
+  for (const part of content) {
+    if (part?.type === "text" && typeof part.text === "string") {
+      const remaining = MAX_CONTENT_LENGTH - textLength;
+      if (remaining <= 0) continue;
+
+      const text = part.text.trim().slice(0, remaining);
+      textLength += text.length;
+
+      if (text) {
+        parts.push({ type: "text", text });
+      }
+      continue;
+    }
+
+    if (part?.type === "image_url") {
+      const url = sanitizeImageUrl(part.image_url?.url);
+
+      if (url) {
+        parts.push({
+          type: "image_url",
+          image_url: { url },
+        });
+      }
+    }
+  }
+
+  return parts.length ? parts : "";
+}
+
+function sanitizeImageUrl(url) {
+  if (typeof url !== "string") return "";
+
+  const trimmed = url.trim();
+
+  if (/^https?:\/\//i.test(trimmed) || /^data:image\/[a-z0-9.+-]+;base64,/i.test(trimmed)) {
+    return trimmed;
+  }
+
+  return "";
 }
 
 function getChatCompletionsUrl(baseUrl) {

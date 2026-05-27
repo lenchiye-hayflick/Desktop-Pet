@@ -9,9 +9,24 @@ const {
   Tray,
 } = require("electron");
 const path = require("node:path");
+const { createAgentCore } = require("./agent-core.cjs");
+const { createAgentTools } = require("./agent-tools.cjs");
 const { requestAiChat } = require("./ai-chat.cjs");
 const { AppMonitor } = require("./app-monitor.cjs");
+const { createAudioProxy } = require("./audio-proxy.cjs");
 const { listLive2DModels } = require("./live2d-models.cjs");
+const {
+  search: searchNetease,
+  songUrl: getNeteaseSongUrl,
+  lyric: getNeteaseLyric,
+  playlist: getNeteasePlaylist,
+  songDetail: getNeteaseSongDetail,
+  loginQrKey: getNeteaseQrKey,
+  loginQrCheck: checkNeteaseQrLogin,
+  loginCellphone: loginNeteaseCellphone,
+  loginStatus: getNeteaseLoginStatus,
+  logout: logoutNetease,
+} = require("./netease-api.cjs");
 const {
   createPersistence,
   DEFAULT_SETTINGS,
@@ -29,6 +44,11 @@ let live2dModels = [];
 let pomodoroSystemDndRequested = false;
 let lastSystemDndTarget = false;
 let persistence = null;
+let audioProxy = null;
+let agentCore = null;
+let agentTools = null;
+const PET_BASE_WIDTH = 420;
+const PET_BASE_HEIGHT = 560;
 
 const systemDnd = new SystemDndController((state) => {
   petWindow?.webContents.send("system-dnd:update", state);
@@ -73,8 +93,9 @@ const pomodoro = new PomodoroTimer((state) => {
 function createPetWindow() {
   const primaryDisplay = screen.getPrimaryDisplay();
   const { width, height } = primaryDisplay.workAreaSize;
-  const windowWidth = 420;
-  const windowHeight = 560;
+  const scale = getSafeSettings().general.petScale ?? 1;
+  const windowWidth = Math.round(PET_BASE_WIDTH * scale);
+  const windowHeight = Math.round(PET_BASE_HEIGHT * scale);
 
   petWindow = new BrowserWindow({
     width: windowWidth,
@@ -197,6 +218,8 @@ function createChatWindow() {
 
 app.whenReady().then(async () => {
   await initializePersistence();
+  await initializeAudioProxy();
+  initializeAgent();
   refreshLive2DModels();
   applyLaunchAtLogin(getSafeSettings().general.launchAtLogin);
   createPetWindow();
@@ -218,6 +241,7 @@ app.on("window-all-closed", () => {
 
 app.on("before-quit", () => {
   appMonitor.stop();
+  audioProxy?.close();
 
   if (lastSystemDndTarget) {
     void systemDnd.disable();
@@ -245,6 +269,54 @@ async function initializePersistence() {
     const message = error instanceof Error ? error.message : String(error);
     console.warn("Persistence is unavailable:", message);
   }
+}
+
+async function initializeAudioProxy() {
+  try {
+    audioProxy = createAudioProxy({ getCookie: getNeteaseCookie });
+    await audioProxy.start();
+  } catch (error) {
+    console.error("Failed to start audio proxy:", error);
+    audioProxy = null;
+  }
+}
+
+function initializeAgent() {
+  const tools = createAgentTools({
+    emitPetSay: (text) => {
+      if (!petWindow || petWindow.isDestroyed()) return false;
+
+      petWindow.webContents.send("pet:say", { text });
+      return true;
+    },
+    getAppAliases: () => getSafeSettings().agent?.appAliases,
+    getDefaultSearchRoots,
+    summarizeText: (prompt) =>
+      requestAiChat(getSafeSettings(), [{ role: "user", content: prompt }], {
+        timeoutMs: 70000,
+      }),
+  });
+
+  agentTools = tools;
+  agentCore = createAgentCore({
+    tools,
+    planToolUse: (messages) =>
+      requestAiChat(getSafeSettings(), messages, {
+        systemPrompt: "",
+        temperature: 0,
+        timeoutMs: 45000,
+      }),
+    fallbackChat: (messages) => requestAiChat(getSafeSettings(), messages),
+  });
+}
+
+function getDefaultSearchRoots() {
+  return [
+    app.getPath("desktop"),
+    app.getPath("documents"),
+    app.getPath("downloads"),
+    process.cwd(),
+  ];
 }
 
 function getSafeSettings() {
@@ -294,10 +366,33 @@ function updateSettings(patch) {
   appMonitor.setEnabled(settings.appMonitor.enabled);
   appMonitor.setFocusThresholdRatio(settings.appMonitor.focusThresholdRatio);
   applyLaunchAtLogin(settings.general.launchAtLogin);
+  applyPetWindowScale(settings.general.petScale);
   broadcast("settings:update", getRendererSettings());
   rebuildTrayMenu();
 
   return getRendererSettings();
+}
+
+function applyPetWindowScale(scale = 1) {
+  if (!petWindow || petWindow.isDestroyed()) return;
+
+  const safeScale = Math.min(1.5, Math.max(0.5, Number(scale) || 1));
+  const [oldWidth, oldHeight] = petWindow.getSize();
+  const [x, y] = petWindow.getPosition();
+  const width = Math.round(PET_BASE_WIDTH * safeScale);
+  const height = Math.round(PET_BASE_HEIGHT * safeScale);
+
+  if (oldWidth === width && oldHeight === height) return;
+
+  petWindow.setBounds(
+    {
+      x: x + oldWidth - width,
+      y: y + oldHeight - height,
+      width,
+      height,
+    },
+    false,
+  );
 }
 
 function switchLive2DModel(modelId) {
@@ -611,7 +706,123 @@ ipcMain.handle("ai:chat", (_event, messages) => {
   return requestAiChat(getSafeSettings(), messages);
 });
 
+ipcMain.handle("agent:chat", (_event, messages) => {
+  if (!agentCore) {
+    initializeAgent();
+  }
+
+  return agentCore.chat(messages);
+});
+
+ipcMain.handle("agent:apply-file-edit", async (_event, proposalId) => {
+  if (!agentTools) {
+    initializeAgent();
+  }
+
+  const result = await agentTools.run("apply_file_edit", { proposalId });
+  const ok = result?.ok !== false;
+  const message = result?.message || (ok ? "文件修改已确认执行。" : "文件修改确认失败。");
+
+  return {
+    ok,
+    type: "tool_result",
+    content: message,
+    error: ok ? undefined : message,
+    toolCalls: [
+      {
+        id: `${Date.now()}-apply_file_edit`,
+        name: "apply_file_edit",
+        label: "确认执行文件修改",
+        args: { proposalId },
+        status: ok ? "success" : "error",
+        message,
+        result: result?.data ?? null,
+      },
+    ],
+  };
+});
+
 ipcMain.handle("ai:open-chat", () => {
   openAiChat();
   return true;
+});
+
+function getNeteaseCookie() {
+  return getSafeSettings().netease?.cookie ?? "";
+}
+
+function updateNeteaseLogin(cookie, profile) {
+  updateSettings({
+    netease: {
+      cookie: cookie ?? "",
+      profile: profile ?? null,
+    },
+  });
+}
+
+ipcMain.handle("netease:search", (_event, keywords, type, limit, offset) => {
+  return searchNetease(keywords, type, limit, offset, getNeteaseCookie());
+});
+
+ipcMain.handle("netease:song-url", async (_event, songId, br) => {
+  const result = await getNeteaseSongUrl(songId, br, getNeteaseCookie());
+
+  if (!result.ok || !result.url || !audioProxy) {
+    return result;
+  }
+
+  return {
+    ...result,
+    sourceUrl: result.url,
+    url: await audioProxy.createUrl(result.url),
+  };
+});
+
+ipcMain.handle("netease:lyric", (_event, songId) => {
+  return getNeteaseLyric(songId, getNeteaseCookie());
+});
+
+ipcMain.handle("netease:playlist", (_event, playlistId) => {
+  return getNeteasePlaylist(playlistId, getNeteaseCookie());
+});
+
+ipcMain.handle("netease:song-detail", (_event, songId) => {
+  return getNeteaseSongDetail(songId, getNeteaseCookie());
+});
+
+ipcMain.handle("netease:login-qr-key", () => {
+  return getNeteaseQrKey();
+});
+
+ipcMain.handle("netease:login-qr-check", async (_event, unikey) => {
+  const result = await checkNeteaseQrLogin(unikey);
+
+  if (result.ok && result.status === "confirmed" && result.cookie) {
+    const status = await getNeteaseLoginStatus(result.cookie);
+    updateNeteaseLogin(result.cookie, status.profile);
+  }
+
+  return result;
+});
+
+ipcMain.handle("netease:login-cellphone", async (_event, phone, password) => {
+  const result = await loginNeteaseCellphone(phone, password);
+
+  if (result.ok && result.cookie) {
+    updateNeteaseLogin(result.cookie, result.profile);
+  }
+
+  return result;
+});
+
+ipcMain.handle("netease:login-status", () => {
+  return getNeteaseLoginStatus(getNeteaseCookie());
+});
+
+ipcMain.handle("netease:logout", async () => {
+  const result = await logoutNetease(getNeteaseCookie());
+
+  updateNeteaseLogin("", null);
+
+  return result;
 });

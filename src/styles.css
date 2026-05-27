@@ -292,6 +292,11 @@ body.is-distraction-mode .pomodoro-panel {
   pointer-events: auto;
 }
 
+.music-player[hidden],
+.pomodoro-panel[hidden] {
+  display: none;
+}
+
 .music-player[data-status="playing"] {
   border-color: rgba(170, 130, 255, 0.42);
   box-shadow:
@@ -300,16 +305,147 @@ body.is-distraction-mode .pomodoro-panel {
     inset 0 1px 0 rgba(255, 255, 255, 0.92);
 }
 
-.music-file-input {
+.music-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 36px;
+  border: 1px solid rgba(54, 64, 78, 0.1);
+  border-radius: 12px;
+  padding: 0 10px;
+  background: rgba(255, 255, 255, 0.74);
+}
+
+.music-search-bar:focus-within {
+  border-color: rgba(87, 198, 189, 0.54);
+  box-shadow: 0 0 0 3px rgba(87, 198, 189, 0.14);
+}
+
+.music-search-icon {
+  color: rgba(42, 49, 64, 0.5);
+  font-size: 15px;
+  font-weight: 760;
+}
+
+.music-search-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  color: #252934;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  outline: none;
+}
+
+.music-search-input::placeholder {
+  color: rgba(42, 49, 64, 0.42);
+}
+
+.music-results {
+  display: grid;
+  min-width: 0;
+  max-height: 218px;
+  overflow: auto;
+  border: 1px solid rgba(54, 64, 78, 0.08);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 12px 28px rgba(31, 40, 52, 0.16);
+}
+
+.music-results[hidden] {
   display: none;
 }
 
-.music-main {
+.music-result-item {
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr);
+  grid-template-columns: 38px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  padding: 8px 10px;
+  color: #252934;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.music-result-item:hover {
+  background: rgba(87, 198, 189, 0.1);
+}
+
+.music-result-cover,
+.music-cover {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: rgba(54, 64, 78, 0.06);
+}
+
+.music-result-cover {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  font-size: 16px;
+}
+
+.music-result-cover img,
+.music-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.music-result-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.music-result-name,
+.music-result-artist {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.music-result-name {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.music-result-artist {
+  color: rgba(42, 49, 64, 0.58);
+  font-size: 11px;
+  font-weight: 680;
+}
+
+.music-result-empty {
+  padding: 18px 12px;
+  color: rgba(42, 49, 64, 0.58);
+  font-size: 12px;
+  font-weight: 720;
+  text-align: center;
+}
+
+.music-now-playing {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
   align-items: center;
   gap: 10px;
   min-width: 0;
+}
+
+.music-cover {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  color: rgba(42, 49, 64, 0.62);
+  font-size: 18px;
 }
 
 .music-meta {
@@ -386,6 +522,32 @@ body.is-distraction-mode .pomodoro-panel {
 
 .music-progress {
   height: 16px;
+}
+
+.music-lyrics {
+  max-height: 122px;
+  overflow: auto;
+  border-top: 1px solid rgba(54, 64, 78, 0.08);
+  padding-top: 6px;
+  scroll-behavior: smooth;
+}
+
+.music-lyrics[hidden] {
+  display: none;
+}
+
+.music-lyric-line {
+  padding: 3px 4px;
+  color: rgba(42, 49, 64, 0.42);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.music-lyric-line.is-active {
+  color: #2c9b91;
+  font-weight: 820;
 }
 
 .pomodoro-clock {

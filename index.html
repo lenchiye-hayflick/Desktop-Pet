@@ -10,6 +10,12 @@
     <div id="app">
       <div id="speech-bubble" class="speech-bubble">加载中...</div>
       <nav id="pet-quick-actions" class="pet-quick-actions" aria-label="桌宠快捷操作">
+        <button id="toggle-music" class="pet-quick-action" type="button" title="音乐" aria-label="音乐">
+          ♫
+        </button>
+        <button id="toggle-pomodoro" class="pet-quick-action" type="button" title="番茄钟" aria-label="番茄钟">
+          ⏱
+        </button>
         <button id="open-settings" class="pet-quick-action" type="button" title="设置" aria-label="设置">
           ⚙
         </button>
@@ -18,21 +24,23 @@
         </button>
       </nav>
       <canvas id="pet-canvas" width="420" height="560"></canvas>
-      <section id="music-player" class="music-player" aria-label="音乐播放器">
-        <input
-          id="music-files"
-          class="music-file-input"
-          type="file"
-          accept="audio/*,.mp3,.flac,.wav,.ogg,.m4a,.aac"
-          multiple
-        />
-        <div class="music-main">
-          <button id="music-pick" class="music-icon-button" type="button" title="选择音乐" aria-label="选择音乐">
-            ＋
-          </button>
+      <section id="music-player" class="music-player" aria-label="音乐播放器" hidden>
+        <div class="music-search-bar">
+          <span class="music-search-icon">⌕</span>
+          <input
+            id="music-search"
+            class="music-search-input"
+            type="text"
+            placeholder="搜索网易云音乐..."
+            autocomplete="off"
+          />
+        </div>
+        <div id="music-results" class="music-results" hidden></div>
+        <div class="music-now-playing">
+          <div id="music-cover" class="music-cover">♪</div>
           <div class="music-meta">
             <span id="music-title">未选择音乐</span>
-            <small id="music-status">待机</small>
+            <small id="music-artist">待机</small>
           </div>
         </div>
         <div class="music-controls">
@@ -51,8 +59,9 @@
           <input id="music-volume" class="music-volume" type="range" min="0" max="1" step="0.01" value="0.6" aria-label="音量" />
         </div>
         <input id="music-progress" class="music-progress" type="range" min="0" max="100" step="0.1" value="0" aria-label="播放进度" />
+        <div id="music-lyrics" class="music-lyrics" hidden></div>
       </section>
-      <section id="pomodoro-panel" class="pomodoro-panel" aria-label="番茄钟">
+      <section id="pomodoro-panel" class="pomodoro-panel" aria-label="番茄钟" hidden>
         <div class="pomodoro-clock" aria-hidden="true">
           <svg class="pomodoro-ring" viewBox="0 0 120 120">
             <circle class="pomodoro-ring-track" cx="60" cy="60" r="52"></circle>
